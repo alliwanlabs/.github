@@ -48,6 +48,9 @@ gh variable delete LABS_TEST_RUNNER -R alliwanlabs/<repo>              # back to
   registration volume `ghtest-runner-<n>-cfg`. Each container has its own network namespace and is capped at
   4 CPUs, 8 GB of memory and 4,096 processes, at `Nice=10`, so the Spark's other work keeps its share. There is no
   container engine inside: these runners cannot build images.
+- The job runs as the container user `runner` (uid 1001) with passwordless sudo inside the container, as on
+  GitHub-hosted. Running jobs as root broke tests that expect `chmod 0` to refuse a read (Rihla, 29 November 2026).
+  The container is rootless, so its root and its `runner` are both unprivileged uids of `ghtest` on the host.
 - The image (`/var/lib/ghtest/image/Containerfile`) is Ubuntu 24.04 arm64 with build tools, sudo and python3. The
   Spark's download bandwidth is the slow part of a job (a 293 MB cache restore took 87 seconds on 29 November
   2026), so the image carries Node 22 and 26.13.1 and Python 3.12 and 3.14 in the runner tool cache, where
