@@ -124,3 +124,27 @@ jobs:
           for f in sbom/sbom.cdx.json sbom-auto/sbom.cdx.json; do
             jq -e '.bomFormat == "CycloneDX" and (.specVersion | length > 0) and (.metadata.component.name | length > 0)' "$f"
           done
+
+  # This repository is public and no Spark runner group serves a public repository, so the test-runner choice must
+  # land on GitHub-hosted here, and its output must be a runs-on value a job can use.
+  choose-runner:
+    name: Choose the test runner (public repository)
+    uses: ./.github/workflows/choose-runner.yml
+    secrets:
+      runner-status-app-key: ${{ secrets.LABS_SCAN_STATUS_APP_KEY }}
+
+  choose-runner-check:
+    name: The test-runner choice is GitHub-hosted here
+    needs: choose-runner
+    runs-on: ${{ fromJSON(needs.choose-runner.outputs.runner) }}
+    timeout-minutes: 5
+    steps:
+      - name: Placement is hosted
+        env:
+          PLACEMENT: ${{ needs.choose-runner.outputs.placement }}
+          RUNNER: ${{ needs.choose-runner.outputs.runner }}
+          REASON: ${{ needs.choose-runner.outputs.reason }}
+        run: |
+          echo "placement=$PLACEMENT runner=$RUNNER ($REASON)"
+          test "$PLACEMENT" = hosted
+          test "$RUNNER" = '"ubuntu-latest"'
