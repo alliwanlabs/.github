@@ -48,10 +48,19 @@ gh variable delete LABS_TEST_RUNNER -R alliwanlabs/<repo>              # back to
   registration volume `ghtest-runner-<n>-cfg`. Each container has its own network namespace and is capped at
   4 CPUs, 8 GB of memory and 4,096 processes, at `Nice=10`, so the Spark's other work keeps its share. There is no
   container engine inside: these runners cannot build images.
-- The image (`/var/lib/ghtest/image/Containerfile`) is Ubuntu 24.04 arm64 with build tools, sudo and Playwright's
-  Chromium system libraries. Python and Node come from `actions/setup-python` and `actions/setup-node` in each job.
+- The image (`/var/lib/ghtest/image/Containerfile`) is Ubuntu 24.04 arm64 with build tools, sudo and python3. The
+  Spark's download bandwidth is the slow part of a job (a 293 MB cache restore took 87 seconds on 29 November
+  2026), so the image carries Node 22 and 26.13.1 and Python 3.12 and 3.14 in the runner tool cache, where
+  `actions/setup-node` and `actions/setup-python` find them, and Playwright 1.65.1's Chromium. Another version is
+  downloaded in the job, as on GitHub-hosted.
+- Callers key a Playwright browser cache on `runner.arch` as well as `runner.os` (an ARM64 job must never restore
+  or save x64 browsers) and skip it with `if: runner.environment == 'github-hosted'`, since the image has them.
 
-Restart one runner: `sudo -u ghtest XDG_RUNTIME_DIR=/run/user/$(id -u ghtest) systemctl --user restart ghtest-runner@1`.
+Stop or restart the runners with `systemctl --user stop` or `restart` as user `ghtest`, for example
+`sudo -u ghtest XDG_RUNTIME_DIR=/run/user/$(id -u ghtest) systemctl --user restart ghtest-runner@1`. After a stop,
+GitHub reported all four offline within about a minute, and the next run's choice went to GitHub-hosted. A restart
+can leave GitHub holding the old session for a few minutes ("A session for this runner already exists"): the runner
+reconnects on its own, and jobs wait for it in the meantime.
 
 The runners do not update themselves (`--disableupdate`). When GitHub stops accepting the runner version, rebuild
 the image with the new `RUNNER_VERSION` and `RUNNER_SHA256`, change `IMAGE` in the unit, and restart the units.
