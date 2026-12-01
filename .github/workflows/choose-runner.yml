@@ -76,6 +76,10 @@ jobs:
         #   every Spark label is online in a runner group that serves this repository, busy or idle (a busy runner
         #   takes the job when it frees up; the runners re-register between jobs, so it looks three times, ten
         #   seconds apart). Missing credentials, an API error, or no such runner online: GitHub-hosted.
+        # - A Spark that cannot download from GitHub counts as offline: the probe on the Spark
+        #   (spark/test-runner-probe.sh, every minute, 20-second timeout per URL) stops the test runners after two
+        #   failed downloads in a row, so GitHub reports them offline and this check sends the run to GitHub-hosted.
+        #   This job cannot test the Spark's route to GitHub itself: it runs on GitHub-hosted.
         id: runner
         env:
           OVERRIDE: ${{ inputs.override != '' && inputs.override || vars.LABS_TEST_RUNNER }}

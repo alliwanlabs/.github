@@ -20,6 +20,39 @@ between jobs. Busy runners count: the job waits for the next free one.
 
 The check names do not change with the placement, so required checks see the same names either way.
 
+## A Spark that cannot reach GitHub counts as offline
+
+On 1 December 2026, from 03:33 to 05:33 UTC, the Spark could not download from codeload.github.com, but the runners
+kept their connection to GitHub's job service. They stayed "online", the choice kept placing runs on them, and every
+Spark job failed in "Set up job" after three 100-second download attempts.
+
+The choice job runs on GitHub-hosted and cannot test the Spark's own route to GitHub, so the Spark tests it and
+reports the result through the runners' status. `spark/test-runner-probe.sh` runs every minute as `ghtest`
+(`ghtest-probe.timer`). It downloads an action tarball from codeload.github.com and calls api.github.com, each with a
+20-second timeout.
+
+- Two failed probes in a row: it stops every running test runner unit and marks it. GitHub reports them offline
+  within about a minute, and the next run's choice goes to GitHub-hosted.
+- Two good probes in a row: it starts the units it stopped. A unit an operator stopped stays stopped.
+
+So a download outage moves new runs to GitHub-hosted within about three minutes, and back to the Spark about three
+minutes after it ends. A job already running on the Spark when the outage starts still fails, and a probe stop ends
+it. Use **Re-run all jobs** for it, so that the choice is made again. The choice job itself is unchanged and still
+takes well under a minute.
+
+Install or update (on the Spark, from a checkout of this repository):
+
+```bash
+sudo install -o ghtest -g ghtest -m 755 -D spark/test-runner-probe.sh /var/lib/ghtest/bin/test-runner-probe.sh
+sudo install -o ghtest -g ghtest -m 644 spark/ghtest-probe.service spark/ghtest-probe.timer /var/lib/ghtest/.config/systemd/user/
+sudo -u ghtest XDG_RUNTIME_DIR=/run/user/$(id -u ghtest) systemctl --user daemon-reload
+sudo -u ghtest XDG_RUNTIME_DIR=/run/user/$(id -u ghtest) systemctl --user enable --now ghtest-probe.timer
+```
+
+To stop the runners for maintenance, also stop `ghtest-probe.timer`, or the probe may start runners it stopped
+earlier. The probe log is `journalctl _UID=$(id -u ghtest)` (lines starting `probe:`). `tests/test-runner-probe/run.sh`
+in self-check proves the stop and start rules.
+
 What the fallback does not cover: Spark going offline after the choice was made. The jobs then wait in the queue
 (GitHub fails them after 24 hours). Bring the runners back (below), or set `LABS_TEST_RUNNER=hosted` for the
 repository and use **Re-run all jobs**: the choice is made again for the new attempt.

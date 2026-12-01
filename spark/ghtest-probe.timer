@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Spark test runners' GitHub reachability probe every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -133,6 +133,19 @@ jobs:
     secrets:
       runner-status-app-key: ${{ secrets.LABS_SCAN_STATUS_APP_KEY }}
 
+  # The Spark's GitHub reachability probe (spark/test-runner-probe.sh) stops the test runners only after two failed
+  # probes in a row and starts only the units it stopped.
+  test-runner-probe:
+    name: Spark reachability probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the probe cases
+        run: tests/test-runner-probe/run.sh
+
   choose-runner-check:
     name: The test-runner choice is GitHub-hosted here
     needs: choose-runner

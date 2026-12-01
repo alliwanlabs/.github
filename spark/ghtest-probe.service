@@ -1,0 +1,7 @@
+[Unit]
+Description=Spark test runners: stop them while GitHub's download hosts are unreachable, start them when back
+
+[Service]
+Type=oneshot
+ExecStart=/var/lib/ghtest/bin/test-runner-probe.sh
+TimeoutStartSec=90
