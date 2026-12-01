@@ -28,17 +28,29 @@ Spark job failed in "Set up job" after three 100-second download attempts.
 
 The choice job runs on GitHub-hosted and cannot test the Spark's own route to GitHub, so the Spark tests it and
 reports the result through the runners' status. `spark/test-runner-probe.sh` runs every minute as `ghtest`
-(`ghtest-probe.timer`). It downloads an action tarball from codeload.github.com and calls api.github.com, each with a
-20-second timeout.
+(`ghtest-probe.timer`). It downloads an action tarball from codeload.github.com and calls api.github.com. A probe
+fails when a transfer stalls (under 1 KB a second for 20 seconds) or takes more than 60 seconds. A slow transfer
+that keeps moving passes, because four jobs sharing the Spark's line make downloads slow without any outage.
 
-- Two failed probes in a row: it stops every running test runner unit and marks it. GitHub reports them offline
-  within about a minute, and the next run's choice goes to GitHub-hosted.
+- Two failed probes in a row: it stops every test runner unit that is idle and marks it. It never stops a runner
+  that is running a job (a `Runner.Worker` process in its container): that job finishes or fails on its own, the
+  runner comes back idle, and the next failed probe stops it. GitHub reports stopped runners offline within about a
+  minute, and the next run's choice goes to GitHub-hosted.
 - Two good probes in a row: it starts the units it stopped. A unit an operator stopped stays stopped.
 
+The first version also stopped busy runners and used a 20-second limit on the whole download. On 1 December 2026 at
+09:17 UTC it ended two healthy e2e jobs in labs-control-center run 46608560220 ("The self-hosted runner lost
+communication with the server").
+
 So a download outage moves new runs to GitHub-hosted within about three minutes, and back to the Spark about three
-minutes after it ends. A job already running on the Spark when the outage starts still fails, and a probe stop ends
-it. Use **Re-run all jobs** for it, so that the choice is made again. The choice job itself is unchanged and still
-takes well under a minute.
+minutes after it ends. A job already running on the Spark when the outage starts can still fail; use **Re-run all
+jobs** for it, so that the choice is made again. The choice job itself is unchanged and still takes well under a
+minute.
+
+GitHub's cache storage is the slow path from the Spark: on 1 December 2026 an npm cache restore crawled at
+0.6 MB/s, aborted, and left setup-node hanging until the job timeout. Jobs that can run on the Spark therefore use
+the `cache:` input of setup-node and setup-python only on GitHub-hosted
+(`cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}`), as with the Playwright cache.
 
 Install or update (on the Spark, from a checkout of this repository):
 
