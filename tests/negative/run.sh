@@ -190,8 +190,10 @@ if [ "${NEGATIVE_SCANNERS:-0}" = 1 ] || [ -n "${LOCAL_GITLEAKS:-}" ]; then
 
   # leak_rules <repo>: runs the gitleaks step on the repository with the org default config and exits with its
   # code, then prints the rule ID of each finding. Values stay redacted.
+  # The report is removed first, so a case can never read the previous case's findings.
   leak_rules() {
     local rc=0
+    rm -f "$work/gitleaks-report.json"
     (cd "$1" && CONFIG='' "$step" gitleaks "Scan the whole history") || rc=$?
     "$RUNNER_TEMP/gitleaks" git --no-banner --redact=100 --log-level error --config "$RUNNER_TEMP/gitleaks.toml" \
       --report-format json --report-path "$work/gitleaks-report.json" "$1" > /dev/null 2>&1 || true
@@ -227,8 +229,8 @@ if [ "${NEGATIVE_SCANNERS:-0}" = 1 ] || [ -n "${LOCAL_GITLEAKS:-}" ]; then
     leak_rules "$repo"
 
   # The database URL rule's allowlists (review of 1 Dec). They must not reach real passwords: a random password on
-  # a remote host, a password that only contains a sample word, a host that only starts with localhost, and a
-  # remote host listed after localhost each still fail.
+  # a remote host, a password that only contains a sample word, a host that only starts with localhost, a remote
+  # host listed after or before localhost, and a real URL listed after an allowed one each still fail.
   mixed="$(openssl rand -base64 18 | tr -d '\n/+=')"
   repo="$(planted db-url-remote 'DATABASE_URL=postgres://postgres:%s@db.example.invalid:5432/db\n' "$mixed")"
   check "gitleaks: a random password on a remote host still fails" nonzero '^connection-string-password$' '' \
@@ -242,6 +244,14 @@ if [ "${NEGATIVE_SCANNERS:-0}" = 1 ] || [ -n "${LOCAL_GITLEAKS:-}" ]; then
   repo="$(planted db-url-second-host \
     'MONGO_URL=mongodb://app:%s@localhost:27017,db.example.invalid:27017/app\n' "$pass")"
   check "gitleaks: a remote host listed after localhost still fails" nonzero '^connection-string-password$' '' \
+    leak_rules "$repo"
+  repo="$(planted db-url-remote-first \
+    'MONGO_URL=mongodb://app:%s@db.example.invalid:27017,localhost:27017/app\n' "$pass")"
+  check "gitleaks: a remote host listed before localhost still fails" nonzero '^connection-string-password$' '' \
+    leak_rules "$repo"
+  repo="$(planted db-url-after-allowed \
+    'DATABASE_URLS=postgres://u:postgres@localhost:5432,postgres://app:%s@db.example.invalid:5432/app\n' "$mixed")"
+  check "gitleaks: a real URL after an allowed one and a comma still fails" nonzero '^connection-string-password$' '' \
     leak_rules "$repo"
 
   # A URL to this machine passes whatever its password; a placeholder or sample password passes on any host. The
