@@ -454,13 +454,33 @@ jobs:
           secretGroup = 1
           keywords = ["sig="]
 
-          # The user name may be empty: a Redis URL often carries a password only.
+          # The user name may be empty: a Redis URL often carries a password only. The match runs on through the
+          # host list (host, port, further hosts), so the first allowlist below can read the host; the secret is
+          # still the password alone.
           [[rules]]
           id = "connection-string-password"
           description = "Password inside a database or broker connection URL"
-          regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqps?|mssql|sqlserver)://[^:\s/@]*:([^@\s'"]{6,})@'''
+          regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqps?|mssql|sqlserver)://[^:\s/@]*:([^@\s'"]{6,})@[\w.\-\[\]:%@,]*'''
           secretGroup = 1
           keywords = ["://"]
+
+          # A URL to this machine is a dev or CI setting (a service container, a sample env file), whatever its
+          # password. Every host in it must be local: localhost.example.com, or a remote host listed after
+          # localhost, still fails.
+          [[rules.allowlists]]
+          description = "Database URLs to the local machine"
+          regexTarget = "match"
+          regexes = ['''(?i)@(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?$''']
+
+          # A placeholder as the whole password: <password>, {password}, ${dbPassword}, or a value made only of
+          # sample words, such as postgres, changeme, PASSWORD or your_password_here. Whole value only: a password
+          # that merely contains one of these words (Password2024, postgres123) still fails.
+          [[rules.allowlists]]
+          description = "Placeholder and sample passwords in database URLs"
+          regexes = [
+            '''^(?:<[\w .-]+>|\$?\{[\w .-]+\})$''',
+            '''(?i)^(?:(?:your|my|db|app|user|to|here|change|me|replace|with|dev|test|new|super|password|passwd|postgres|example|secret|placeholder)[_-]?)*(?:password|passwd|change[_-]?me|postgres|example|secret|placeholder)(?:[_-]?(?:your|my|db|app|user|to|here|change|me|replace|with|dev|test|new|super|password|passwd|postgres|example|secret|placeholder))*$''',
+          ]
           TOML
           fi
           "$RUNNER_TEMP/gitleaks" git --no-banner --redact=100 --config "$CONFIG" .
