@@ -1,0 +1,189 @@
+name: Security posture
+
+# Weekly organisation-wide security posture report. tools/security-posture/posture.py checks every active
+# repository against the fix-time rule (docs/security-fix-times.md): open Dependabot alerts past their fix-by
+# date, dismissals whose exception has ended, repositories with code and Dependabot alerts off, repositories with
+# CI that do not run the security baseline, Dependabot pull requests failing CI for more than 7 days, red default
+# branches and failed scheduled baseline runs. docs/security-posture.md has what each finding means, who owns it
+# and how to set up the token.
+#
+# The report names private repositories and their open vulnerabilities, and this repository is public (its
+# issues, job summaries and logs are visible to anyone). So the report never runs here: one PRIVATE repository
+# calls this workflow from a small weekly caller (workflow-templates/security-posture.yml), for example:
+#
+#   on:
+#     schedule:
+#       - cron: '0 6 * * 1'  # Monday 06:00 UTC, after the baseline's Monday 05:30 runs
+#     workflow_dispatch:
+#   jobs:
+#     posture:
+#       uses: alliwanlabs/.github/.github/workflows/security-posture.yml@main
+#       permissions:
+#         contents: read
+#         issues: write
+#       secrets:
+#         posture-token: ${{ secrets.SECURITY_POSTURE_TOKEN }}
+#
+# The job refuses to run in a public repository. It reads the organisation with posture-token (read-only), writes
+# the report to the job summary, keeps the JSON as an artifact, creates or updates ONE issue "Weekly security
+# posture" (label security-posture) in the calling repository with GITHUB_TOKEN, adds a one-line weekly comment
+# to it, and fails when a finding of a kind in fail-on remains. It never writes to any other repository.
+
+on:
+  workflow_call:
+    inputs:
+      org:
+        description: Organisation to report on. Empty uses the owner of the calling repository.
+        type: string
+        default: ""
+      fail-on:
+        description: >-
+          Kinds of finding that fail the run, comma-separated (docs/security-posture.md, "Phasing in"). Empty uses the
+          organisation or repository variable SECURITY_POSTURE_FAIL_ON, and when that is empty too, the default:
+          deadline, exception, alerts-off, no-baseline, unreadable. Examples: "default,dependabot-pr",
+          "default,-alerts-off", "all", "none".
+        type: string
+        default: ""
+      issue-title:
+        description: Title of the one issue the report keeps up to date in the calling repository.
+        type: string
+        default: Weekly security posture
+      issue-label:
+        description: Label that marks that issue. Do not remove it from the issue, or the next run opens a new one.
+        type: string
+        default: security-posture
+      tools-ref:
+        description: >-
+          Ref of alliwanlabs/.github whose tools/security-posture/posture.py runs. Keep it equal to the ref in the
+          caller's uses line when that is pinned to a commit.
+        type: string
+        default: main
+      runner:
+        description: Runner label for the job.
+        type: string
+        default: ubuntu-latest
+    secrets:
+      posture-token:
+        description: >-
+          Read-only, organisation-wide token (secret SECURITY_POSTURE_TOKEN): a fine-grained personal access token of
+          an organisation owner, resource owner alliwanlabs, all repositories, repository permissions Administration,
+          Contents, Actions, Dependabot alerts, Pull requests and Metadata, all read-only.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Security posture
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: security-posture-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Check the repository is private and the token is set
+        env:
+          GH_TOKEN: ${{ github.token }}
+          POSTURE_TOKEN: ${{ secrets.posture-token }}
+        run: |
+          set -euo pipefail
+          # Fails closed: when the visibility cannot be read, the report is not written anywhere.
+          visibility="$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility || echo unknown)"
+          if [ "$visibility" != private ] && [ "$visibility" != internal ]; then
+            msg="The security posture report names private repositories and their open vulnerabilities, so it runs only from a private repository. $GITHUB_REPOSITORY is $visibility. Call this workflow from a private repository instead (docs/security-posture.md in alliwanlabs/.github)."
+            echo "::error title=Public repository::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ -z "$POSTURE_TOKEN" ]; then
+            msg="The secret SECURITY_POSTURE_TOKEN is missing in $GITHUB_REPOSITORY (passed to this workflow as posture-token). An organisation owner creates it: a fine-grained personal access token with resource owner alliwanlabs, access to all repositories, and these repository permissions, all read-only: Administration, Contents, Actions, Dependabot alerts, Pull requests, Metadata. Store it as the repository secret SECURITY_POSTURE_TOKEN of $GITHUB_REPOSITORY (or as an organisation secret available to it). Steps: docs/security-posture.md in alliwanlabs/.github."
+            echo "::error title=SECURITY_POSTURE_TOKEN missing::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: alliwanlabs/.github
+          ref: ${{ inputs.tools-ref }}
+          path: posture-tools
+          sparse-checkout: tools/security-posture
+          persist-credentials: false
+
+      - name: Build the report
+        id: report
+        env:
+          SECURITY_POSTURE_TOKEN: ${{ secrets.posture-token }}
+          ORG: ${{ inputs.org != '' && inputs.org || github.repository_owner }}
+          FAIL_ON: ${{ inputs.fail-on != '' && inputs.fail-on || vars.SECURITY_POSTURE_FAIL_ON }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # No -e: the script's exit code is recorded here and acted on in "Fail on findings", after the issue.
+          set +e -uo pipefail
+          # Exit 0: nothing in fail-on. 1: at least one finding in fail-on. 2: the report could not be made.
+          # The issue body limit is 65,536 characters, so the report is cut at 60,000 (the JSON keeps everything).
+          python3 posture-tools/tools/security-posture/posture.py --org "$ORG" --fail-on "$FAIL_ON" \
+            --markdown "$RUNNER_TEMP/posture.md" --json "$RUNNER_TEMP/posture.json" \
+            --run-url "$RUN_URL" --max-chars 60000
+          rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          if [ -s "$RUNNER_TEMP/posture.md" ]; then
+            cat "$RUNNER_TEMP/posture.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the JSON report
+        if: always() && steps.report.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-posture
+          path: ${{ runner.temp }}/posture.json
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Create or update the issue
+        if: steps.report.outputs.rc == '0' || steps.report.outputs.rc == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ inputs.issue-title }}
+          LABEL: ${{ inputs.issue-label }}
+          RC: ${{ steps.report.outputs.rc }}
+        run: |
+          set -euo pipefail
+          body="$RUNNER_TEMP/posture.md"
+          summary="$(jq -r '.result.summary' "$RUNNER_TEMP/posture.json")"
+          gh label create "$LABEL" -R "$GITHUB_REPOSITORY" --color B60205 \
+            --description "Weekly security posture report (alliwanlabs/.github)" 2>/dev/null || true
+          # The label, not a search, finds the issue: a search can lag behind a new issue.
+          number="$(gh issue list -R "$GITHUB_REPOSITORY" --label "$LABEL" --state all --limit 200 --json number,title \
+            | jq -r --arg t "$TITLE" '[.[] | select(.title == $t)] | sort_by(.number) | (.[0].number // empty)')"
+          if [ -z "$number" ]; then
+            url="$(gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --label "$LABEL" --body-file "$body")"
+            number="${url##*/}"
+          else
+            gh issue edit "$number" -R "$GITHUB_REPOSITORY" --body-file "$body"
+            state="$(gh issue view "$number" -R "$GITHUB_REPOSITORY" --json state --jq .state)"
+            # A closed issue comes back while a finding fails the run: closing it does not hide a breach.
+            if [ "$state" = CLOSED ] && [ "$RC" = 1 ]; then
+              gh issue reopen "$number" -R "$GITHUB_REPOSITORY"
+            fi
+          fi
+          # One line a week: the issue's history, and a notification for whoever follows it.
+          gh issue comment "$number" -R "$GITHUB_REPOSITORY" --body "$summary"
+          echo "Issue: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/issues/$number" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on findings
+        if: always() && steps.report.outcome == 'success'
+        env:
+          RC: ${{ steps.report.outputs.rc }}
+        run: |
+          case "$RC" in
+            0) echo "No finding fails the run." ;;
+            1) echo "::error title=Security posture::Findings that fail the run remain; see the job summary or the issue."
+               exit 1 ;;
+            *) echo "::error title=Security posture::The report could not be made (exit $RC); see the step Build the report."
+               exit 1 ;;
+          esac

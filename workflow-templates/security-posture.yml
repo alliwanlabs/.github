@@ -1,0 +1,24 @@
+name: Security posture
+
+# Weekly organisation-wide security posture report (docs/security-posture.md in alliwanlabs/.github).
+# Add it to ONE PRIVATE repository only: the report names private repositories and their open vulnerabilities,
+# and the workflow refuses to run in a public one. It needs the secret SECURITY_POSTURE_TOKEN (read-only,
+# organisation-wide; an organisation owner creates it) and keeps one issue, "Weekly security posture", up to date
+# in this repository.
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'  # Monday 06:00 UTC, after the security baseline's Monday 05:30 runs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  posture:
+    uses: alliwanlabs/.github/.github/workflows/security-posture.yml@main
+    permissions:
+      contents: read
+      issues: write
+    secrets:
+      posture-token: ${{ secrets.SECURITY_POSTURE_TOKEN }}

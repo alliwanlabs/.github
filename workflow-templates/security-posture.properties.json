@@ -1,0 +1,6 @@
+{
+  "name": "Al Liwan Labs security posture (private repository only)",
+  "description": "Weekly report on every repository: alerts past their fix-by date, Dependabot alerts off, CI without the security baseline, failing Dependabot pull requests. Keeps one issue up to date.",
+  "iconName": "security-baseline",
+  "categories": ["Security"]
+}

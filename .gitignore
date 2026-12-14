@@ -1,0 +1,2 @@
+# Python caches from running tests/security-posture locally.
+__pycache__/
