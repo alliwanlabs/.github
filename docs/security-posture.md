@@ -64,8 +64,8 @@ repository's own `GITHUB_TOKEN` (`issues: write` on that repository only).
      (the token's expiry date comes back in every API response).
    - If the organisation requires approval of fine-grained tokens, approve it under the organisation's
      Settings, Personal access tokens, Pending requests.
-2. **Pick the private repository** that holds the issue, for example `alliwanlabs/.github-private` (private,
-   members only) or `alliwanlabs/labs-control-center`.
+2. **Pick the private repository** that holds the issue: a private repository in the organisation, for example
+   `alliwanlabs/.github-private` (members only).
 3. **Store the token** as the secret `SECURITY_POSTURE_TOKEN` of that repository (or as an organisation secret
    available to it only):
    `gh secret set SECURITY_POSTURE_TOKEN -R alliwanlabs/<repository>` (it asks for the value).
@@ -103,8 +103,8 @@ GH_TOKEN="$(gh auth token)" python3 tools/security-posture/posture.py --org alli
 
 Exit codes: 0 nothing in fail-on, 1 at least one finding in fail-on, 2 the report could not be made.
 
-A member's `gh` token reads what that member can see. On 14 December 2026, Rohaim's token (a member with write
-access to every repository) read every field for all 61 active repositories. A member with read-only access to
+A member's `gh` token reads what that member can see. On 14 December 2026, the token of a member with write
+access to every repository read every field for all 61 active repositories. A member with read-only access to
 a repository cannot list its Dependabot alerts: the report shows that repository as "could not read".
 
 ## Tests

@@ -116,7 +116,7 @@ def parse_expiry(comment):
     """The expiry date of an exception: the earliest valid "until <date>" in a dismissal comment, else None.
 
     The rule asks for "until YYYY-MM-DD"; "until 14 Mar 2027", "until 14 March 2027" and "until March 14, 2027"
-    are read too, since the first exception (alliwan-dashboards, 14 December 2026) was written that way.
+    are read too, since the first dated exception in the organisation was written that way.
     """
     if not comment:
         return None

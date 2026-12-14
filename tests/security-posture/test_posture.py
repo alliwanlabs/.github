@@ -193,10 +193,10 @@ class ExpiryParsing(unittest.TestCase):
 
 class Parsing(unittest.TestCase):
     def test_codeowners_default_and_every(self):
-        text = "# comment\n* @davidorban @sjorsbogers\n/.github/workflows/ @davidorban  # ci\n/x @acme/sec\n"
+        text = "# comment\n* @owner-a @owner-b\n/.github/workflows/ @owner-a  # ci\n/x @team/sec\n"
         default, every = posture.parse_codeowners(text)
-        self.assertEqual(default, ["davidorban", "sjorsbogers"])
-        self.assertEqual(every, ["davidorban", "sjorsbogers", "acme/sec"])
+        self.assertEqual(default, ["owner-a", "owner-b"])
+        self.assertEqual(every, ["owner-a", "owner-b", "team/sec"])
 
     def test_codeowners_without_star_line(self):
         self.assertEqual(posture.parse_codeowners("/src/ @a\n/docs/ @b\n"), (["a", "b"], ["a", "b"]))

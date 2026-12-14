@@ -41,9 +41,9 @@ When the expiry date passes, the exception has ended: the alert is fixed, or a c
 with a new date, again at most 90 days ahead. A dismissal without an expiry date is not an exception, so the
 alert's own deadline still applies.
 
-The model is David's exception in alliwan-dashboards for a test-time dependency that cannot be updated yet: dismissed
-as a tolerable risk on 14 December 2026, with the reason and "until 14 Mar 2027" in the comment, and recorded with
-the same date in the repository's `osv-scanner.toml`.
+The model is a dated exception in one of our private repositories, for a test-time dependency that cannot be
+updated yet: dismissed as a tolerable risk on 14 December 2026, with the reason and "until 14 Mar 2027" in the
+comment, and recorded with the same date in that repository's `osv-scanner.toml`.
 
 A finding of a baseline scanner is excepted in the scanner's own ignore file, with the same reason, expiry and
 approval: `reason` and `ignoreUntil` in `osv-scanner.toml`, or `exp:YYYY-MM-DD` and a comment in `.trivyignore`.
