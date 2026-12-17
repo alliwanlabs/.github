@@ -1,0 +1,41 @@
+name: Security posture tests
+
+# Unit tests of tools/security-posture/posture.py against fake GitHub API responses: every kind of breach, the
+# exception expiry parsing, archived repositories skipped, pagination, and a 403 on one repository reported as
+# "could not read" instead of stopping the report. No network, no token, a few seconds.
+#
+# This repository is public, so the job runs on GitHub-hosted: no Spark runner group serves a public repository
+# (docs/test-runner.md), and GitHub-hosted minutes are free for public repositories.
+
+on:
+  pull_request:
+    paths:
+      - tools/security-posture/**
+      - tests/security-posture/**
+      - .github/workflows/security-posture*.yml
+  push:
+    branches: [main]
+    paths:
+      - tools/security-posture/**
+      - tests/security-posture/**
+      - .github/workflows/security-posture*.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-posture-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Security posture unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the tests
+        run: python3 -m unittest discover -s tests/security-posture -v
